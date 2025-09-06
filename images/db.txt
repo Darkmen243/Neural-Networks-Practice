@@ -1,0 +1,192 @@
+Step 1: Define Object Types for Each Entity
+Let's define object types for suppliers, materials, storage units, and banks.
+
+sql
+Копировать код
+-- Define an object type for a supplier
+CREATE TYPE SupplierType AS OBJECT (
+    supplier_id NUMBER,
+    name VARCHAR2(100),
+    balance NUMBER,
+    bank_code NUMBER,
+    bank_account VARCHAR2(50)
+);
+
+-- Define an object type for a material
+CREATE TYPE MaterialType AS OBJECT (
+    material_id NUMBER,
+    name VARCHAR2(100),
+    class_code NUMBER,
+    group_code NUMBER,
+    unit_code NUMBER,
+    quantity NUMBER
+);
+
+-- Define an object type for a storage unit
+CREATE TYPE StorageUnitType AS OBJECT (
+    order_number NUMBER,
+    order_date DATE,
+    supplier SupplierType,
+    material MaterialType,
+    unit_code NUMBER,
+    quantity_received NUMBER,
+    price_per_unit NUMBER
+);
+
+-- Define an object type for a bank
+CREATE TYPE BankType AS OBJECT (
+    bank_code NUMBER,
+    bank_name VARCHAR2(100),
+    address VARCHAR2(255)
+);
+Step 2: Create Tables Based on These Object Types
+Now that we have our object types, let's create tables to store instances of these objects.
+
+sql
+Копировать код
+-- Create a table for suppliers
+CREATE TABLE Suppliers OF SupplierType;
+
+-- Create a table for materials
+CREATE TABLE Materials OF MaterialType;
+
+-- Create a table for storage units
+CREATE TABLE StorageUnits OF StorageUnitType;
+
+-- Create a table for banks
+CREATE TABLE Banks OF BankType;
+Step 3: Insert Sample Data
+Here’s how to insert sample data into these tables.
+
+sql
+Копировать код
+-- Insert a sample supplier
+INSERT INTO Suppliers VALUES (
+    SupplierType(1, 'Supplier A', 10000, 101, '123456789')
+);
+
+-- Insert a sample material
+INSERT INTO Materials VALUES (
+    MaterialType(1, 'Steel', 1001, 2001, 1, 500)
+);
+
+-- Insert a sample storage unit
+INSERT INTO StorageUnits VALUES (
+    StorageUnitType(1, DATE '2024-11-01', 
+        SupplierType(1, 'Supplier A', 10000, 101, '123456789'),
+        MaterialType(1, 'Steel', 1001, 2001, 1, 500),
+        1, 100, 20)
+);
+
+-- Insert a sample bank
+INSERT INTO Banks VALUES (
+    BankType(101, 'Bank A', '123 Street, City')
+);
+Step 4: Define Procedures and Functions
+Procedure to count suppliers for a given material
+Procedure to add a new storage unit
+Procedure to list suppliers of a specific material
+Procedure to count suppliers by bank address
+sql
+Копировать код
+-- 1. Procedure to count suppliers for a given material
+CREATE OR REPLACE PROCEDURE CountSuppliersForMaterial(material_id IN NUMBER) AS
+    supplier_count NUMBER;
+BEGIN
+    SELECT COUNT(DISTINCT s.supplier_id)
+    INTO supplier_count
+    FROM Suppliers s
+    JOIN StorageUnits su ON su.supplier.supplier_id = s.supplier_id
+    WHERE su.material.material_id = material_id;
+
+    DBMS_OUTPUT.PUT_LINE('Number of suppliers for material ' || material_id || ': ' || supplier_count);
+END;
+
+-- 2. Procedure to add a new storage unit
+CREATE OR REPLACE PROCEDURE AddStorageUnit(
+    order_number IN NUMBER,
+    order_date IN DATE,
+    supplier_id IN NUMBER,
+    material_id IN NUMBER,
+    unit_code IN NUMBER,
+    quantity_received IN NUMBER,
+    price_per_unit IN NUMBER
+) AS
+BEGIN
+    INSERT INTO StorageUnits VALUES (
+        StorageUnitType(
+            order_number,
+            order_date,
+            (SELECT VALUE(s) FROM Suppliers s WHERE s.supplier_id = supplier_id),
+            (SELECT VALUE(m) FROM Materials m WHERE m.material_id = material_id),
+            unit_code,
+            quantity_received,
+            price_per_unit
+        )
+    );
+    COMMIT;
+END;
+
+-- 3. Procedure to list suppliers of a specific material
+CREATE OR REPLACE PROCEDURE ListSuppliersForMaterial(material_id IN NUMBER) AS
+BEGIN
+    FOR rec IN (
+        SELECT DISTINCT s.name
+        FROM Suppliers s
+        JOIN StorageUnits su ON su.supplier.supplier_id = s.supplier_id
+        WHERE su.material.material_id = material_id
+    ) LOOP
+        DBMS_OUTPUT.PUT_LINE('Supplier: ' || rec.name);
+    END LOOP;
+END;
+
+-- 4. Procedure to count suppliers by bank address
+CREATE OR REPLACE PROCEDURE CountSuppliersByBankAddress(bank_address IN VARCHAR2) AS
+    supplier_count NUMBER;
+BEGIN
+    SELECT COUNT(DISTINCT s.supplier_id)
+    INTO supplier_count
+    FROM Suppliers s
+    JOIN Banks b ON s.bank_code = b.bank_code
+    WHERE b.address = bank_address;
+
+    DBMS_OUTPUT.PUT_LINE('Number of suppliers for bank address ' || bank_address || ': ' || supplier_count);
+END;
+Step 5: Define Triggers for Cascade Updates
+Let’s create a trigger to ensure cascade updates on related tables, for example, when a supplier’s details change.
+
+sql
+Копировать код
+-- Trigger to handle cascade updates when a supplier's information is updated
+CREATE OR REPLACE TRIGGER UpdateStorageUnitSupplier
+AFTER UPDATE ON Suppliers
+FOR EACH ROW
+BEGIN
+    UPDATE StorageUnits
+    SET supplier = SupplierType(:NEW.supplier_id, :NEW.name, :NEW.balance, :NEW.bank_code, :NEW.bank_account)
+    WHERE supplier.supplier_id = :OLD.supplier_id;
+END;
+Usage
+Now you can call these procedures in SQL to perform the required operations. Here’s how to use them:
+
+sql
+Копировать код
+-- Count the number of suppliers for a specific material
+EXEC CountSuppliersForMaterial(1);
+
+-- Add a new storage unit
+EXEC AddStorageUnit(2, DATE '2024-11-02', 1, 1, 1, 200, 15);
+
+-- List suppliers for a specific material
+EXEC ListSuppliersForMaterial(1);
+
+-- Count suppliers by bank address
+EXEC CountSuppliersByBankAddress('123 Street, City');
+Summary
+This setup includes:
+
+Object types to represent structured data for suppliers, materials, storage units, and banks.
+Tables that use these object types.
+Procedures to perform operations specified in the task.
+Triggers to ensure data consistency across related tables.
+This code should help you set up the required database with object-relational features in Oracle SQL.
